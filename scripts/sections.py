@@ -38,8 +38,12 @@ import okf_paths
 BIN_DIR = None  # --bin-dir; also read from $OKF_SEM_BIN
 
 
-def find_bin(name: str) -> str:
-    """A semantic-layer binary: --bin-dir, then $OKF_SEM_BIN, then PATH."""
+def find_bin(name: str, bundle: Path) -> str:
+    """A semantic-layer binary: --bin-dir, $OKF_SEM_BIN, PATH, or a local build.
+
+    The last is a convenience, not a dependency: a repo that builds the semantic
+    layer in the conventional `tools/semantic-layer` workspace gets it for free, and
+    one that does not build it gets the message below."""
     for d in filter(None, (BIN_DIR, os.environ.get("OKF_SEM_BIN"))):
         candidate = Path(d).expanduser() / name
         if candidate.is_file():
@@ -47,6 +51,11 @@ def find_bin(name: str) -> str:
     found = shutil.which(name)
     if found:
         return found
+    root = bundle.parent.parent
+    for profile in ("debug", "release"):
+        built = root / "tools" / "semantic-layer" / "target" / profile / name
+        if built.is_file():
+            return str(built)
     sys.exit("%s not found. Section reading lives in the semantic layer, which is not "
              "part of this skill: put a build of it on PATH or pass --bin-dir DIR. "
              "Without one, the plain ladder in references/explore.md stands alone." % name)
@@ -57,7 +66,7 @@ def facts_dir(bundle: Path) -> Path:
     so a stale cache would answer about a bundle that no longer exists."""
     out = Path(tempfile.mkdtemp(prefix="okf-sections-"))
     r = subprocess.run(
-        [find_bin("sem-patterns"), str(bundle), str(out)],
+        [find_bin("sem-patterns", bundle), str(bundle), str(out)],
         capture_output=True, text=True,
     )
     if r.returncode != 0:
@@ -86,7 +95,7 @@ def main() -> int:
     bundle = okf_paths.bundle_arg(ap, args.bundle)
     facts = Path(args.facts) if args.facts else facts_dir(bundle)
     tmpl = "sections-of" if args.command == "list" else "section"
-    cmd = [find_bin("sem-ask"), str(facts), "--q", tmpl, "--arg", "target=%s" % args.target]
+    cmd = [find_bin("sem-ask", bundle), str(facts), "--q", tmpl, "--arg", "target=%s" % args.target]
     if args.name:
         cmd += ["--arg", "name=%s" % args.name]
     r = subprocess.run(cmd, capture_output=True, text=True)

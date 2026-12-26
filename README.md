@@ -48,4 +48,4 @@ finished until it reports zero errors.
 
 ## Licence
 
-No licence file yet. Until one is added, all rights are reserved.
+MIT — see [LICENSE](LICENSE).
